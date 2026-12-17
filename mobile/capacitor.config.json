@@ -1,0 +1,8 @@
+{
+  "appId": "com.fieldkit.fieldnotes",
+  "appName": "FieldNotes",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  }
+}

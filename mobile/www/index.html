@@ -1,0 +1,1477 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#0f172a">
+  <link rel="manifest" href="manifest.json">
+  <title>FieldNotes</title>
+  <style>
+    :root { --bg:#0f172a; --panel:#1e2937; --accent:#22c55e; --text:#e2e8f0; --muted:#64748b; }
+    * { box-sizing: border-box; }
+    body { margin:0; font-family: system-ui, -apple-system, sans-serif; background:var(--bg); color:var(--text); }
+    .header { background:#0b1220; padding:12px 16px; padding-top: calc(12px + env(safe-area-inset-top)); display:flex; align-items:center; justify-content:space-between; position:sticky; top:0; z-index:10; border-bottom:1px solid #334155; }
+    .brand { font-weight:700; font-size:18px; }
+    .brand span { color:var(--accent); }
+    .nav { display:flex; background:#0b1220; border-top:1px solid #334155; position:fixed; bottom:0; left:0; right:0; padding-bottom: max(env(safe-area-inset-bottom, 0px), 52px); }
+    .nav button { flex:1; padding:10px; background:none; border:0; color:var(--text); font-size:13px; }
+    .nav button.active { color:var(--accent); font-weight:600; border-top:2px solid var(--accent); }
+    .content { padding:12px; padding-bottom: calc(44px + max(env(safe-area-inset-bottom, 0px), 52px)); max-width:720px; margin:0 auto; }
+    .section { display:none; }
+    .section.active { display:block; }
+    .card { background:var(--panel); border:1px solid #334155; border-radius:8px; padding:10px; margin:8px 0; }
+    .btn { background:#334155; color:#fff; border:0; padding:8px 12px; border-radius:6px; font-size:13px; cursor:pointer; }
+    .btn.primary { background:var(--accent); color:#0f172a; font-weight:600; }
+    .btn.danger { background:#b91c1c; color:#fff; }
+    .btn.small { padding:4px 8px; font-size:12px; }
+    .muted { color:var(--muted); font-size:12px; }
+    input, textarea, select { width:100%; padding:8px; background:#0f172a; border:1px solid #334155; color:#fff; border-radius:6px; font-size:14px; margin:4px 0; }
+    .row { display:flex; gap:8px; flex-wrap:wrap; }
+    .ticket { border-left:4px solid var(--accent); }
+    .pill { font-size:11px; padding:1px 6px; border-radius:3px; background:#334155; }
+    .list { margin:8px 0; }
+    .item { padding:8px 0; border-bottom:1px solid #334155; }
+    h1 { font-size:18px; margin:8px 0; }
+    .syncbar { display:flex; gap:6px; margin:8px 0; }
+    .note { font-size:13px; background:#0f172a; padding:6px; border-radius:4px; margin:4px 0; }
+    .time-log { font-size:13px; }
+    .fab { position:fixed; bottom: calc(44px + max(env(safe-area-inset-bottom, 0px), 52px)); right:16px; background:var(--accent); color:#0f172a; border:0; width:48px; height:48px; border-radius:999px; font-size:24px; line-height:48px; text-align:center; box-shadow:0 2px 8px rgba(0,0,0,.3); }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div class="brand">Field<span>Notes</span></div>
+    <div>
+      <button class="btn small" onclick="openSyncDialog()">Sync</button>
+    </div>
+  </div>
+
+  <div class="content">
+    <!-- TICKETS -->
+    <div id="tickets" class="section active">
+      <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:4px">
+        <h1 style="margin:0">Tickets</h1>
+        <button class="btn primary" onclick="showNewTicket()">+ New Ticket</button>
+      </div>
+      <div class="row">
+        <input id="ticket-search" placeholder="Search tickets..." oninput="filterTickets()">
+      </div>
+      <div id="tickets-list" class="list"></div>
+    </div>
+
+    <!-- SCHEDULE -->
+    <div id="schedule" class="section">
+      <h1>Schedule</h1>
+      <div class="row" style="align-items:center">
+        <label class="muted" style="min-width:78px">Technician</label>
+        <select id="schedule-tech" onchange="renderSchedule()"></select>
+      </div>
+      <div id="appointments-list"></div>
+    </div>
+
+    <!-- CUSTOMERS -->
+    <div id="customers" class="section">
+      <h1>Customers</h1>
+      <div class="row">
+        <button class="btn primary" onclick="showAddCustomer()">+ Add Customer</button>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <input id="customer-search" placeholder="Search customers..." oninput="renderCustomers()">
+      </div>
+      <div id="customers-list" class="list"></div>
+    </div>
+
+    <!-- TIME -->
+    <div id="time" class="section">
+      <h1>Time Tracking</h1>
+      <div id="timer-bar" class="card" style="display:none">
+        <div id="timer-info" class="muted"></div>
+        <div class="row" style="margin-top:6px">
+          <button class="btn" onclick="stopTimer()">Stop &amp; Assign</button>
+          <button class="btn" onclick="cancelTimer()">Cancel</button>
+        </div>
+      </div>
+      <div class="row" style="margin:8px 0">
+        <button class="btn primary" onclick="showLogTime()">+ Log Time</button>
+        <button class="btn" onclick="startQuickTimer()">Start Timer</button>
+      </div>
+      <div id="time-list" class="list"></div>
+    </div>
+  </div>
+
+  <div class="nav">
+    <button onclick="switchTab('tickets')" id="nav-tickets" class="active">Tickets</button>
+    <button onclick="switchTab('schedule')" id="nav-schedule">Schedule</button>
+    <button onclick="switchTab('customers')" id="nav-customers">Customers</button>
+    <button onclick="switchTab('time')" id="nav-time">Time</button>
+  </div>
+
+  <!-- modals / sheets -->
+  <div id="sheet" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,.7); z-index:50; align-items:flex-end; justify-content:center;" onclick="if(event.target.id==='sheet') hideSheet()">
+    <div onclick="event.stopImmediatePropagation()" style="background:var(--panel); width:100%; max-width:720px; border-radius:12px 12px 0 0; padding:16px; padding-bottom: calc(16px + env(safe-area-inset-bottom)); max-height:85vh; overflow:auto;">
+      <div id="sheet-content"></div>
+      <div style="height:12px"></div>
+    </div>
+  </div>
+
+<script>
+// Simple local data store
+let data = { clients: [], tickets: [], appointments: [], time_entries: [], meta: {} };
+let currentTimer = null;
+
+function saveLocalRaw() {
+  try { localStorage.setItem('fieldnotes:data', JSON.stringify(data)); } catch(e){}
+}
+function saveLocal() {
+  saveLocalRaw();
+  scheduleUsbExport();
+}
+function loadLocal() {
+  try {
+    const raw = localStorage.getItem('fieldnotes:data');
+    if (raw) data = JSON.parse(raw);
+  } catch(e){}
+}
+function nowISO() { return new Date().toISOString(); }
+function today() { return new Date().toISOString().slice(0,10); }
+function newLocalId() { return Date.now() * 1000 + Math.floor(Math.random() * 1000); }
+
+function clientKey(c) {
+  return (c ? (c.name||'').toLowerCase() + '|' + (c.email||'').toLowerCase() : '');
+}
+function clientAliases(c) {
+  const ids = [];
+  const add = (v) => {
+    if (v === undefined || v === null || v === '') return;
+    const s = String(v);
+    if (!ids.includes(s)) ids.push(s);
+  };
+  if (!c) return ids;
+  add(c.id);
+  add(c.fieldnotes_id);
+  const extra = Array.isArray(c.fieldnotes_ids)
+    ? c.fieldnotes_ids
+    : (c.fieldnotes_ids ? [c.fieldnotes_ids] : []);
+  for (const x of extra) add(x);
+  return ids;
+}
+function isDeletedClient(c) {
+  return !!(c && (c.deleted || c.pending_delete || c.deleted_at));
+}
+function isDeletedTicket(t) {
+  return !!(t && (t.deleted || t.pending_delete || t.deleted_at));
+}
+
+// FieldKit ticket numbers stay at or below this. Larger ids are phone-only
+// placeholders until FieldKit assigns the real number.
+const FIELDKIT_ID_MAX = 100000000;
+
+function ticketAliases(t) {
+  const ids = [];
+  const add = (v) => {
+    if (v === undefined || v === null || v === '') return;
+    const s = String(v);
+    if (!ids.includes(s)) ids.push(s);
+  };
+  if (!t) return ids;
+  add(t.id);
+  add(t.fieldnotes_id);
+  const extra = Array.isArray(t.fieldnotes_ids)
+    ? t.fieldnotes_ids
+    : (t.fieldnotes_ids ? [t.fieldnotes_ids] : []);
+  for (const x of extra) add(x);
+  return ids;
+}
+
+function rememberTicketAlias(t, alias) {
+  if (!t || alias == null || alias === '') return;
+  const s = String(alias);
+  if (!Array.isArray(t.fieldnotes_ids)) t.fieldnotes_ids = t.fieldnotes_ids ? [String(t.fieldnotes_ids)] : [];
+  if (!t.fieldnotes_ids.includes(s)) t.fieldnotes_ids.push(s);
+  if (!t.fieldnotes_id) t.fieldnotes_id = alias;
+}
+
+function findTicketByAliases(aliases) {
+  return (data.tickets || []).find(t => {
+    const mine = ticketAliases(t);
+    return aliases.some(a => mine.includes(String(a)));
+  }) || null;
+}
+
+function remapTicketRefs(oldId, newId) {
+  for (const te of (data.time_entries || [])) {
+    if (te.ticket_id == oldId) te.ticket_id = newId;
+  }
+  if (currentTimer && currentTimer.ticketId == oldId) currentTimer.ticketId = newId;
+}
+
+// Replace a phone ticket's temporary id with the FieldKit ticket number.
+// If that number is already on the phone, fold the temporary ticket into it.
+function adoptTicketId(local, newId) {
+  newId = Number(newId);
+  if (!local || !Number.isFinite(newId)) return local;
+  const oldId = local.id;
+  if (oldId == newId) return local;
+  rememberTicketAlias(local, oldId);
+  const other = (data.tickets || []).find(t => t !== local && t.id == newId);
+  if (other) {
+    for (const id of ticketAliases(local)) rememberTicketAlias(other, id);
+    const sig = new Set((other.threads || []).map(th => (th.created_at || '') + '|' + (th.message || '')));
+    for (const th of (local.threads || [])) {
+      const s = (th.created_at || '') + '|' + (th.message || '');
+      if (!sig.has(s)) {
+        if (!other.threads) other.threads = [];
+        other.threads.push(th);
+        sig.add(s);
+      }
+    }
+    data.tickets = data.tickets.filter(t => t !== local);
+    remapTicketRefs(oldId, newId);
+    return other;
+  }
+  local.id = newId;
+  remapTicketRefs(oldId, newId);
+  return local;
+}
+
+function applyTicketMap(ticketMap) {
+  if (!ticketMap || typeof ticketMap !== 'object') return;
+  for (const [phoneId, desktopId] of Object.entries(ticketMap)) {
+    if (desktopId == null || desktopId === '') continue;
+    const local = findTicketByAliases([phoneId]);
+    if (local && local.id != desktopId) adoptTicketId(local, desktopId);
+  }
+}
+
+function nextFieldKitTicketNumber() {
+  const fromKit = Number(data.meta && data.meta.nextTicketId) || 0;
+  if (!fromKit) return 0;
+  const used = (data.tickets || [])
+    .map(t => Number(t.id))
+    .filter(n => Number.isFinite(n) && n > 0 && n <= FIELDKIT_ID_MAX);
+  const maxUsed = used.length ? Math.max.apply(null, used) : 0;
+  const reserved = Number(data.meta && data.meta.reservedThrough) || 0;
+  const next = Math.max(fromKit, maxUsed + 1, reserved + 1);
+  if (!data.meta) data.meta = {};
+  data.meta.reservedThrough = next;
+  return next;
+}
+
+/* ---------- USB (cable) sync helpers ---------- */
+function fsPlugin() {
+  return (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Filesystem) || null;
+}
+let usbBusy = false;
+let lastUsbImportMtime = 0;
+let usbExportTimer = null;
+
+function mergeIncoming(incoming) {
+  if (!incoming) return false;
+  const acks = new Set(((incoming.meta && incoming.meta.deletedClientIds) || []).map(String));
+  const ticketAcks = new Set(((incoming.meta && incoming.meta.deletedTicketIds) || []).map(String));
+
+  // Clients: match by stable ID/alias first, then name|email. A pending delete
+  // stays hidden until FieldKit acknowledges it in the next export.
+  if (!data.clients) data.clients = [];
+  if (acks.size) {
+    data.clients = data.clients.filter(c => !clientAliases(c).some(id => acks.has(id)));
+  }
+  const cById = new Map();
+  for (const c of data.clients) {
+    for (const id of clientAliases(c)) if (!cById.has(id)) cById.set(id, c);
+  }
+  const cByKey = new Map(data.clients.map(c => [clientKey(c), c]));
+  for (const c of (Array.isArray(incoming.clients) ? incoming.clients : [])) {
+    if (!c || c.id == null) continue;
+    let local = null;
+    for (const id of clientAliases(c)) {
+      if (cById.has(id)) { local = cById.get(id); break; }
+    }
+    if (!local) local = cByKey.get(clientKey(c)) || null;
+    if (local) {
+      const oldKey = clientKey(local);
+      const pendingDelete = isDeletedClient(local);
+      const pendingAliases = clientAliases(local);
+      Object.assign(local, c);
+      if (pendingDelete && !pendingAliases.some(id => acks.has(id))) {
+        local.deleted = true;
+        local.deleted_at = local.deleted_at || nowISO();
+      } else {
+        delete local.deleted;
+        delete local.deleted_at;
+        delete local.pending_delete;
+      }
+      if (oldKey !== clientKey(local)) {
+        if (cByKey.get(oldKey) === local) cByKey.delete(oldKey);
+        cByKey.set(clientKey(local), local);
+      }
+      for (const id of clientAliases(local)) if (!cById.has(id)) cById.set(id, local);
+    } else {
+      const copy = Object.assign({}, c);
+      data.clients.push(copy);
+      cByKey.set(clientKey(copy), copy);
+      for (const id of clientAliases(copy)) if (!cById.has(id)) cById.set(id, copy);
+    }
+  }
+  // tickets: a phone-created ticket takes the FieldKit number as soon as
+  // FieldKit sends the mapping, instead of keeping its temporary id.
+  if (!data.tickets) data.tickets = [];
+  if (ticketAcks.size) {
+    data.tickets = data.tickets.filter(t => !(isDeletedTicket(t) && ticketAliases(t).some(id => ticketAcks.has(id))));
+  }
+  applyTicketMap(incoming.meta && incoming.meta.ticketMap);
+  for (const t of (Array.isArray(incoming.tickets) ? incoming.tickets : [])) {
+    if (!t || t.id == null) continue;
+    if (ticketAliases(t).some(id => ticketAcks.has(id))) continue;
+    let local = findTicketByAliases(ticketAliases(t));
+    if (!local) {
+      if (isDeletedTicket(t)) continue;
+      data.tickets.push(Object.assign({}, t));
+      continue;
+    }
+    const pendingDelete = isDeletedTicket(local);
+    if (Number(t.id) > 0 && Number(t.id) <= FIELDKIT_ID_MAX && local.id != t.id) {
+      local = adoptTicketId(local, t.id);
+    }
+    for (const id of ticketAliases(t)) rememberTicketAlias(local, id);
+    for (const k of ['title','customer_name','customer_email','customer_phone','description','status','priority','assigned_to','tech_name','client_id']) {
+      if (t[k] !== undefined && t[k] !== null && t[k] !== '') local[k] = t[k];
+    }
+    if (pendingDelete && !ticketAliases(local).some(id => ticketAcks.has(id))) {
+      local.deleted = true;
+      local.pending_delete = true;
+      local.deleted_at = local.deleted_at || nowISO();
+    }
+    const sig = new Set((local.threads||[]).map(th => (th.created_at||'')+'|'+(th.message||'')));
+    for (const th of (t.threads||[])) {
+      const s = (th.created_at||'')+'|'+(th.message||'');
+      if (!sig.has(s)) { if (!local.threads) local.threads = []; local.threads.push(th); sig.add(s); }
+    }
+  }
+  // time entries
+  if (!data.time_entries) data.time_entries = [];
+  const teSig = new Set(data.time_entries.map(x => `${x.client_id}|${x.ticket_id||''}|${x.date||''}|${Number(x.hours)||0}|${x.description||''}`));
+  for (const te of (Array.isArray(incoming.time_entries) ? incoming.time_entries : [])) {
+    const s = `${te.client_id}|${te.ticket_id||''}|${te.date||''}|${Number(te.hours)||0}|${te.description||''}`;
+    if (!teSig.has(s)) { data.time_entries.unshift(te); teSig.add(s); }
+  }
+  // appointments are scheduled in FieldKit and are read-only on the phone.
+  if (incoming.appointments !== undefined) {
+    data.appointments = (Array.isArray(incoming.appointments) ? incoming.appointments : [])
+      .filter(a => a && a.id != null)
+      .map(a => Object.assign({}, a));
+  }
+  if (!data.appointments) data.appointments = [];
+  const reservedThrough = data.meta && data.meta.reservedThrough;
+  data.meta = Object.assign({}, data.meta, incoming.meta || {});
+  if (reservedThrough && Number(data.meta.reservedThrough || 0) < Number(reservedThrough)) {
+    data.meta.reservedThrough = reservedThrough;
+  }
+  saveLocalRaw();
+  return true;
+}
+
+async function usbImport(manual) {
+  const Fs = fsPlugin();
+  if (!Fs) { if (manual) alert('USB sync only works in the installed Android app.'); return false; }
+  if (usbBusy) return false;
+  usbBusy = true;
+  try {
+    let st = null;
+    try { st = await Fs.stat({ path: 'fieldnotes-sync.json', directory: 'EXTERNAL' }); } catch (e) { st = null; }
+    if (!st) {
+      if (manual) alert('No FieldKit file found yet. Plug in the cable and press "USB Sync" in FieldKit.');
+      return false;
+    }
+    const mtime = st.mtime || 0;
+    if (!manual && mtime === lastUsbImportMtime) return false;
+    const res = await Fs.readFile({ path: 'fieldnotes-sync.json', directory: 'EXTERNAL', encoding: 'utf8' });
+    const txt = typeof res.data === 'string' ? res.data : '';
+    let incoming;
+    try { incoming = JSON.parse(txt); } catch (e) { return false; }
+    lastUsbImportMtime = mtime;
+    mergeIncoming(incoming);
+    renderTickets(); renderCustomers(); renderSchedule(); renderTime();
+    if (manual) alert('Imported from FieldKit: ' + ((incoming.tickets||[]).length) + ' tickets.');
+    return true;
+  } catch (e) {
+    if (manual) alert('USB import failed: ' + (e.message || e));
+    return false;
+  } finally {
+    usbBusy = false;
+  }
+}
+
+async function usbExport(manual) {
+  const Fs = fsPlugin();
+  if (!Fs) { if (manual) alert('USB sync only works in the installed Android app.'); return false; }
+  try {
+    const out = buildExport();
+    await Fs.writeFile({ path: 'fieldnotes-notes.json', directory: 'EXTERNAL', data: JSON.stringify(out, null, 2), encoding: 'utf8' });
+    if (manual) alert('Phone changes written. Now press "USB Sync" in FieldKit.');
+    return true;
+  } catch (e) {
+    if (manual) alert('USB export failed: ' + (e.message || e));
+    return false;
+  }
+}
+
+function scheduleUsbExport() {
+  if (!fsPlugin()) return;
+  clearTimeout(usbExportTimer);
+  usbExportTimer = setTimeout(() => { usbExport(false); }, 1200);
+}
+
+function initUsbSync() {
+  if (!fsPlugin()) return;
+  setTimeout(() => { usbImport(false); }, 500);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) usbImport(false); });
+  setInterval(() => { if (!document.hidden) usbImport(false); }, 4000);
+}
+
+function escapeHtml(s) {
+  return String(s||'').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+function switchTab(tab) {
+  document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+  document.querySelectorAll('.nav button').forEach(b => b.classList.remove('active'));
+  const sec = document.getElementById(tab);
+  if (sec) sec.classList.add('active');
+  const nav = document.getElementById('nav-'+tab);
+  if (nav) nav.classList.add('active');
+  if (tab === 'tickets') renderTickets();
+  if (tab === 'schedule') renderSchedule();
+  if (tab === 'customers') renderCustomers();
+  if (tab === 'time') renderTime();
+}
+
+function filterTickets() {
+  renderTickets();
+}
+
+function renderTickets() {
+  const list = document.getElementById('tickets-list');
+  if (!list) return;
+  const q = (document.getElementById('ticket-search') || {value:''}).value.toLowerCase();
+  let tks = (data.tickets || []).filter(t => !isDeletedTicket(t));
+  if (q) tks = tks.filter(t => (t.title||'').toLowerCase().includes(q) || (t.customer_name||'').toLowerCase().includes(q));
+  list.innerHTML = tks.map(t => `
+    <div class="card ticket" onclick="viewTicket(${t.id})">
+      <div style="display:flex;justify-content:space-between">
+        <div><b>#${t.id}</b> ${escapeHtml(t.title)}</div>
+        <span class="pill">${escapeHtml(t.status||'open')}</span>
+      </div>
+      <div class="muted">${escapeHtml(t.customer_name || '—')} ${t.assigned_to ? '· assigned' : ''}</div>
+      <div style="margin-top:4px;font-size:12px;opacity:.85">${escapeHtml((t.description||'').slice(0,120))}</div>
+    </div>
+  `).join('') || '<div class="muted">No tickets synced yet. Use Sync &rarr; Import.</div>';
+}
+
+function viewTicket(id) {
+  const t = (data.tickets || []).find(x => x.id == id);
+  if (!t || isDeletedTicket(t)) return alert('Ticket not found');
+  const threads = (t.threads || []).map(th => `<div class="note"><b>${escapeHtml(th.author||'Note')}</b> <span class="muted">${escapeHtml(th.created_at||'')}</span><br>${escapeHtml(th.message||'')}</div>`).join('');
+  const html = `
+    <h3>#${t.id} ${escapeHtml(t.title)}</h3>
+    <div class="muted">
+      ${t.customer_name
+        ? `<a href="#" onclick="event.preventDefault();viewCustomerForTicket(${t.id})" style="color:inherit;text-decoration:underline" title="Access this customer's information">${escapeHtml(t.customer_name)}</a>`
+        : '—'}
+      ${t.customer_phone ? '· ' + escapeHtml(t.customer_phone) : ''}
+    </div>
+    <div style="margin:4px 0"><button class="btn" onclick="viewCustomerForTicket(${t.id})">👤 Customer info</button></div>
+    <div style="margin:8px 0">${escapeHtml(t.description||'')}</div>
+    <div style="margin:8px 0"><b>Notes</b><br>${threads || '<span class="muted">No notes yet</span>'}</div>
+    <div class="row">
+      <input id="new-note" placeholder="Add note / update...">
+      <button class="btn" onclick="addNoteToTicket(${id})">Add Note</button>
+    </div>
+    <div style="margin-top:12px">
+      <button class="btn primary" onclick="logTimeForTicket(${id})">Log Time for this Ticket</button>
+      <button class="btn" onclick="startTimerFor(${id})">Start Timer</button>
+    </div>
+    <div style="margin-top:12px" class="row">
+      <button class="btn danger" onclick="deleteTicket(${id})">Delete Ticket</button>
+      <button class="btn" onclick="hideSheet()">Close</button>
+    </div>
+  `;
+  showSheet(html);
+}
+
+function deleteTicket(id) {
+  const t = (data.tickets || []).find(x => x.id == id);
+  if (!t || isDeletedTicket(t)) return;
+  const ok = confirm(
+    `Remove ticket #${t.id}${t.title ? ' (' + t.title + ')' : ''} from FieldNotes and FieldKit?\n\n` +
+    'The ticket will be hidden on the phone now and removed in FieldKit on the next sync. Invoices are kept.'
+  );
+  if (!ok) return;
+  t.deleted = true;
+  t.pending_delete = true;
+  t.deleted_at = nowISO();
+  if (currentTimer && currentTimer.ticketId == id) cancelTimer();
+  saveLocal();
+  hideSheet();
+  renderTickets();
+}
+
+function addNoteToTicket(tid) {
+  const inp = document.getElementById('new-note');
+  const msg = inp && inp.value.trim();
+  if (!msg) return;
+  const t = (data.tickets || []).find(x => x.id == tid);
+  if (!t) return;
+  if (!t.threads) t.threads = [];
+  t.threads.push({ author: 'Me (phone)', message: msg, created_at: nowISO(), is_internal: 0 });
+  saveLocal();
+  hideSheet();
+  renderTickets();
+  // re-open
+  setTimeout(() => viewTicket(tid), 50);
+}
+
+function logTimeForTicket(tid) {
+  hideSheet();
+  const t = (data.tickets || []).find(x => x.id == tid);
+  const cname = t ? t.customer_name : '';
+  showLogTime(cname, tid);
+}
+
+function showAddCustomer() {
+  showCustomerForm(null);
+}
+
+function editCustomer(cid) {
+  showCustomerForm(cid);
+}
+
+function showCustomerForm(cid) {
+  const c = cid ? (data.clients || []).find(x => x.id == cid) : null;
+  const html = `
+    <h3>${c ? 'Edit Customer' : 'New Customer'}</h3>
+    <input type="hidden" id="c-id" value="${c ? escapeHtml(c.id) : ''}">
+    <input id="c-name" placeholder="Name" value="${c ? escapeHtml(c.name||'') : ''}">
+    <input id="c-email" placeholder="Email" value="${c ? escapeHtml(c.email||'') : ''}">
+    <input id="c-phone" placeholder="Phone" value="${c ? escapeHtml(c.phone||'') : ''}">
+    <input id="c-address" placeholder="Address" value="${c ? escapeHtml(c.address||'') : ''}">
+    <div class="row" style="margin-top:8px">
+      <button class="btn primary" onclick="saveCustomer()">Save Customer</button>
+      <button class="btn" onclick="hideSheet()">Cancel</button>
+    </div>
+  `;
+  showSheet(html);
+}
+
+function saveCustomer() {
+  const rawId = (document.getElementById('c-id') || {}).value;
+  const id = rawId ? Number(rawId) : null;
+  const name = ((document.getElementById('c-name') || {}).value || '').trim();
+  const email = ((document.getElementById('c-email') || {}).value || '').trim();
+  const phone = ((document.getElementById('c-phone') || {}).value || '').trim();
+  const address = ((document.getElementById('c-address') || {}).value || '').trim();
+  if (!name) {
+    alert('Customer name is required');
+    return;
+  }
+  if (!data.clients) data.clients = [];
+
+  if (id) {
+    const c = data.clients.find(x => x.id == id);
+    if (!c) {
+      alert('Customer not found');
+      return;
+    }
+    const old = { name: c.name || '', email: c.email || '', phone: c.phone || '' };
+    Object.assign(c, { name, email, phone, address, updated_at: nowISO() });
+    delete c.deleted;
+    delete c.deleted_at;
+    delete c.pending_delete;
+    const oldName = old.name.toLowerCase();
+    const oldEmail = old.email.toLowerCase();
+    for (const t of (data.tickets || [])) {
+      const byId = t.client_id && t.client_id == id;
+      const byName = oldName && (t.customer_name||'').toLowerCase() === oldName;
+      const byEmail = oldEmail && (t.customer_email||'').toLowerCase() === oldEmail;
+      if (byId || byName || byEmail) {
+        t.customer_name = name;
+        t.customer_email = email;
+        t.customer_phone = phone;
+        if (!t.client_id) t.client_id = id;
+      }
+    }
+  } else {
+    const newId = newLocalId();
+    data.clients.push({
+      id: newId,
+      name, email, phone, address,
+      created_at: nowISO(),
+      updated_at: nowISO()
+    });
+  }
+
+  saveLocal();
+  hideSheet();
+  renderCustomers();
+}
+
+function deleteCustomer(cid) {
+  const c = (data.clients || []).find(x => x.id == cid);
+  if (!c) return;
+  const ok = confirm(
+    `Remove ${c.name || 'this customer'} from FieldNotes and FieldKit?\n\n` +
+    'The customer will be hidden on the phone now and removed in FieldKit on the next sync. ' +
+    'Customers with invoices in FieldKit are kept.'
+  );
+  if (!ok) return;
+  c.deleted = true;
+  c.pending_delete = true;
+  c.deleted_at = nowISO();
+  saveLocal();
+  hideSheet();
+  renderCustomers();
+}
+
+// Backwards-compatible alias for older bookmarks/tests.
+function createCustomer() { saveCustomer(); }
+
+function showNewTicket() {
+  const clients = (data.clients || []).filter(c => !isDeletedClient(c)).sort((a,b) => (a.name||'').localeCompare(b.name||''));
+  const clientOpts = clients.map(c => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('');
+  const html = `
+    <h3>New Ticket</h3>
+    <input id="nt-title" placeholder="Title (required)">
+    <div class="row">
+      <select id="nt-cid" style="flex:1" onchange="toggleNewCustomerFields()">
+        <option value="">-- select customer --</option>
+        ${clientOpts}
+        <option value="new">+ Create new customer</option>
+      </select>
+    </div>
+    <div id="nt-new-cust" style="display:none">
+      <input id="nt-cname" placeholder="Customer name">
+      <div class="row">
+        <input id="nt-cemail" placeholder="Email" style="flex:1">
+        <input id="nt-cphone" placeholder="Phone" style="flex:1">
+      </div>
+    </div>
+    <textarea id="nt-desc" placeholder="Description / notes" rows="3"></textarea>
+    <div class="row" style="margin-top:8px">
+      <button class="btn primary" onclick="createTicket()">Create Ticket</button>
+      <button class="btn" onclick="hideSheet()">Cancel</button>
+    </div>
+  `;
+  showSheet(html);
+}
+
+function toggleNewCustomerFields() {
+  const sel = document.getElementById('nt-cid');
+  const box = document.getElementById('nt-new-cust');
+  if (sel && box) {
+    box.style.display = (sel.value === 'new') ? '' : 'none';
+  }
+}
+
+function createTicket() {
+  const title = (document.getElementById('nt-title') || {}).value.trim();
+  if (!title) {
+    alert('Title is required');
+    return;
+  }
+  const sel = document.getElementById('nt-cid');
+  const desc = (document.getElementById('nt-desc') || {}).value.trim();
+  let customerName = '';
+  let customerEmail = '';
+  let customerPhone = '';
+  let clientId = null;
+
+  if (sel && sel.value === 'new') {
+    customerName = (document.getElementById('nt-cname') || {}).value.trim() || 'New Customer';
+    customerEmail = (document.getElementById('nt-cemail') || {}).value.trim();
+    customerPhone = (document.getElementById('nt-cphone') || {}).value.trim();
+    const newId = newLocalId();
+    if (!data.clients) data.clients = [];
+    const newC = { id: newId, name: customerName, email: customerEmail, phone: customerPhone, address: '' };
+    data.clients.push(newC);
+    clientId = newId;
+  } else if (sel && sel.value) {
+    const cid = parseInt(sel.value);
+    const c = (data.clients || []).find(x => x.id == cid);
+    if (c) {
+      customerName = c.name;
+      customerEmail = c.email || '';
+      customerPhone = c.phone || '';
+      clientId = cid;
+    }
+  } else {
+    // no customer selected, leave empty
+    customerName = '';
+  }
+
+  // Use the next FieldKit ticket number when we have synced one. Otherwise
+  // keep a temporary id until FieldKit assigns the real number on sync.
+  const reserved = nextFieldKitTicketNumber();
+  const tid = reserved || ((Date.now() % 1000000000) + 100000000);
+  if (!data.tickets) data.tickets = [];
+  const now = nowISO();
+  const newTk = {
+    id: tid,
+    fieldnotes_id: tid,
+    fieldnotes_ids: [String(tid)],
+    created_on_phone: true,
+    title: title,
+    customer_name: customerName,
+    customer_email: customerEmail,
+    customer_phone: customerPhone,
+    description: desc,
+    status: 'open',
+    priority: 'normal',
+    threads: [{ author: 'Me (phone)', message: 'Ticket created on phone', created_at: now, is_internal: 0 }],
+    client_id: clientId || null
+  };
+  data.tickets.unshift(newTk);
+  saveLocal();
+  hideSheet();
+  renderTickets();
+}
+
+function renderCustomers() {
+  const list = document.getElementById('customers-list');
+  if (!list) return;
+  const q = ((document.getElementById('customer-search') || {}).value || '').toLowerCase();
+  let cs = (data.clients || []).filter(c => !isDeletedClient(c));
+  if (q) {
+    cs = cs.filter(c =>
+      (c.name||'').toLowerCase().includes(q) ||
+      (c.email||'').toLowerCase().includes(q) ||
+      (c.phone||'').toLowerCase().includes(q) ||
+      (c.address||'').toLowerCase().includes(q)
+    );
+  }
+  cs.sort((a,b) => (a.name||'').localeCompare(b.name||''));
+  list.innerHTML = cs.map(c => `
+    <div class="card item" onclick="viewCustomer(${c.id})">
+      <b>${escapeHtml(c.name)}</b><br>
+      <span class="muted">${escapeHtml(c.email||'')} ${c.phone ? '· ' + escapeHtml(c.phone) : ''}</span>
+      <div style="margin-top:4px"><span class="pill">Tap to view / edit</span></div>
+    </div>
+  `).join('') || `<div class="muted">${q ? 'No customers match that search.' : 'No customers. Add or import from sync.'}</div>`;
+}
+
+// Find the customer record linked to a ticket (by client_id, then name/email match).
+function customerForTicket(t) {
+  if (!t) return null;
+  const clients = (data.clients || []).filter(c => !isDeletedClient(c));
+  const name = (t.customer_name || '').trim().toLowerCase();
+  const email = (t.customer_email || '').trim().toLowerCase();
+  if (t.client_id) {
+    const byId = clients.find(c => String(c.id) === String(t.client_id));
+    if (byId) return byId;
+  }
+  if (email) {
+    const byEmail = clients.find(c => (c.email || '').trim().toLowerCase() === email);
+    if (byEmail) return byEmail;
+  }
+  if (name) {
+    const byName = clients.find(c => (c.name || '').trim().toLowerCase() === name);
+    if (byName) return byName;
+  }
+  return null;
+}
+
+// ---- Appointments (scheduled in FieldKit, shown read-only here) ----
+function appointmentStart(a) {
+  if (!a) return null;
+  const d = new Date(String(a.start_at || '').replace(' ', 'T'));
+  return isNaN(d.getTime()) ? null : d;
+}
+
+function appointmentWhen(a) {
+  const start = appointmentStart(a);
+  if (!start) return '';
+  const end = a.end_at ? new Date(String(a.end_at).replace(' ', 'T')) : null;
+  const day = start.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+  const time = start.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) +
+    (end && !isNaN(end.getTime()) ? ' – ' + end.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '');
+  return day + ' · ' + time;
+}
+
+function appointmentClient(a) {
+  const clients = (data.clients || []).filter(c => !isDeletedClient(c));
+  if (a.client_id) {
+    const byId = clients.find(c => String(c.id) === String(a.client_id));
+    if (byId) return byId;
+  }
+  const name = String(a.client_name || '').trim().toLowerCase();
+  if (name) return clients.find(c => (c.name || '').trim().toLowerCase() === name) || null;
+  return null;
+}
+
+function appointmentRowHtml(a, onclick) {
+  const tech = a.tech_name || '';
+  const loc = a.location ? ' · ' + escapeHtml(a.location) : '';
+  return `<div class="item" style="border-left:3px solid var(--accent);padding-left:8px;cursor:pointer" onclick="${onclick}">
+    <div class="muted">${escapeHtml(appointmentWhen(a))}${tech ? ' · ' + escapeHtml(tech) : ''}${loc}</div>
+    <b>${escapeHtml(a.title || 'Appointment')}</b>
+    ${a.ticket_id != null ? `<span class="pill">#${a.ticket_id}</span>` : ''}
+  </div>`;
+}
+
+function appointmentsForCustomer(c) {
+  const name = (c && c.name || '').trim().toLowerCase();
+  const email = (c && c.email || '').trim().toLowerCase();
+  return (data.appointments || [])
+    .filter(a => {
+      if (!a || a.status === 'cancelled') return false;
+      if (c && a.client_id != null && String(a.client_id) === String(c.id)) return true;
+      if (name && String(a.client_name || '').trim().toLowerCase() === name) return true;
+      if (email && String(a.client_email || '').trim().toLowerCase() === email) return true;
+      return false;
+    })
+    .sort((a, b) => String(a.start_at || '').localeCompare(String(b.start_at || '')));
+}
+
+function viewAppointment(id) {
+  const a = (data.appointments || []).find(x => String(x.id) === String(id));
+  if (!a) return alert('Appointment not found');
+  const client = appointmentClient(a);
+  const ticket = a.ticket_id != null
+    ? (data.tickets || []).find(t => String(t.id) === String(a.ticket_id))
+    : null;
+  const phone = (client && client.phone) || a.client_phone || '';
+  const tel = String(phone).replace(/[^\d+]/g, '');
+  const html = `
+    <h3>${escapeHtml(a.title || 'Appointment')}</h3>
+    <div class="muted">${escapeHtml(appointmentWhen(a))}</div>
+    <div style="margin-top:6px">${a.tech_name ? '👷 ' + escapeHtml(a.tech_name) : '<span class="muted">Unassigned technician</span>'}</div>
+    ${a.location ? `<div style="margin-top:4px">📍 ${escapeHtml(a.location)}</div>` : ''}
+    ${(client || a.client_name) ? `<div style="margin-top:4px">👤 ${escapeHtml((client && client.name) || a.client_name)}${phone ? ' · ' + escapeHtml(phone) : ''}</div>` : ''}
+    ${ticket ? `<div style="margin-top:4px">🎫 #${ticket.id} ${escapeHtml(ticket.title || '')}${ticket.priority ? ' · ' + escapeHtml(ticket.priority) : ''}</div>` : (a.ticket_id != null ? `<div class="muted" style="margin-top:4px">Ticket #${a.ticket_id}${a.ticket_title ? ' · ' + escapeHtml(a.ticket_title) : ''}</div>` : '')}
+    ${a.notes ? `<div class="note" style="margin-top:8px">${escapeHtml(a.notes)}</div>` : ''}
+    <div class="row" style="margin-top:10px">
+      ${ticket ? `<button class="btn primary" onclick="hideSheet();viewTicket(${ticket.id})">Open ticket #${ticket.id}</button>` : ''}
+      ${tel ? `<a class="btn" href="tel:${escapeHtml(tel)}">📞 Call customer</a>` : ''}
+      <button class="btn" onclick="hideSheet()">Close</button>
+    </div>
+  `;
+  showSheet(html);
+}
+
+function scheduleTechnicians() {
+  const names = [];
+  for (const a of (data.appointments || [])) {
+    const n = String(a.tech_name || '').trim();
+    if (n && !names.includes(n)) names.push(n);
+  }
+  names.sort((a, b) => a.localeCompare(b));
+  return names;
+}
+
+function renderSchedule() {
+  const sel = document.getElementById('schedule-tech');
+  if (sel) {
+    const keep = sel.value || localStorage.getItem('fieldnotes:scheduleTech') || '';
+    sel.innerHTML = '<option value="">All technicians</option>' + scheduleTechnicians().map(n =>
+      `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`
+    ).join('');
+    if ([...sel.options].some(o => o.value === keep)) sel.value = keep;
+  }
+  const tech = sel ? sel.value : '';
+  try { localStorage.setItem('fieldnotes:scheduleTech', tech); } catch (e) {}
+  const list = document.getElementById('appointments-list');
+  if (!list) return;
+
+  const now = new Date();
+  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const dayMs = 86400000;
+  const tomorrowStart = todayStart + dayMs;
+  const dayAfterStart = tomorrowStart + dayMs;
+  const nextThreeEnd = dayAfterStart + 3 * dayMs;
+
+  const scheduled = (data.appointments || [])
+    .filter(a => a && a.status !== 'cancelled')
+    .filter(a => !tech || String(a.tech_name || '') === tech)
+    .map(a => ({ a, t: appointmentStart(a) }))
+    .filter(x => x.t && x.t.getTime() >= todayStart && x.t.getTime() < nextThreeEnd)
+    .sort((x, y) => x.t.getTime() - y.t.getTime());
+
+  const inRange = (from, to) => scheduled.filter(x => x.t.getTime() >= from && x.t.getTime() < to);
+  const groups = [
+    { label: 'Today', items: inRange(todayStart, tomorrowStart) },
+    { label: 'Tomorrow', items: inRange(tomorrowStart, dayAfterStart) },
+    { label: 'Next 3 Days', items: inRange(dayAfterStart, nextThreeEnd) }
+  ];
+  list.innerHTML = groups.map(g => `
+    <div class="card">
+      <b>${g.label}</b>
+      <div style="margin-top:4px">${g.items.length
+        ? g.items.map(x => appointmentRowHtml(x.a, `viewAppointment(${x.a.id})`)).join('')
+        : '<span class="muted">No appointments</span>'}</div>
+    </div>
+  `).join('');
+}
+
+// Access a customer's information from a ticket.
+function viewCustomerForTicket(id) {
+  const t = (data.tickets || []).find(x => x.id == id);
+  if (!t || isDeletedTicket(t)) return alert('Ticket not found');
+  const c = customerForTicket(t);
+  if (c) return viewCustomer(c.id);
+  // No customer record on file — show what we know from the ticket itself,
+  // still with call / text / email actions for the contact details provided.
+  const pseudo = { id: null, name: t.customer_name || '', email: t.customer_email || '' };
+  const appts = appointmentsForCustomer(pseudo);
+  return renderCustomerSheet({
+    name: t.customer_name || '', email: t.customer_email || '', phone: t.customer_phone || '',
+    address: '', id: null, backTicketId: t.id,
+    appointmentsHtml: appts.length
+      ? appts.map(a => appointmentRowHtml(a, `viewAppointment(${a.id})`)).join('')
+      : '<span class="muted">none scheduled</span>'
+  });
+}
+
+function viewCustomer(cid) {
+  const c = (data.clients || []).find(x => x.id == cid);
+  if (!c || isDeletedClient(c)) return;
+  const name = (c.name||'').toLowerCase();
+  const email = (c.email||'').toLowerCase();
+  const related = (data.tickets || []).filter(t =>
+    !isDeletedTicket(t) && (
+      (t.client_id && t.client_id == c.id) ||
+      (name && (t.customer_name||'').toLowerCase() === name) ||
+      (email && (t.customer_email||'').toLowerCase() === email)
+    )
+  );
+  const relHtml = related.map(t => `<div onclick="viewTicket(${t.id});" style="cursor:pointer">• #${t.id} ${escapeHtml(t.title)}</div>`).join('');
+  const appts = appointmentsForCustomer(c);
+  const apptHtml = appts.length
+    ? appts.map(a => appointmentRowHtml(a, `viewAppointment(${a.id})`)).join('')
+    : '<span class="muted">none scheduled</span>';
+  renderCustomerSheet({
+    name: c.name || '', email: c.email || '', phone: c.phone || '', address: c.address || '',
+    id: c.id, cid, relatedHtml: relHtml || '<span class="muted">none</span>', appointmentsHtml: apptHtml, backTicketId: null
+  });
+}
+
+// Shared customer-information sheet with call / text / email actions.
+function renderCustomerSheet(info) {
+  const name = info.name || '';
+  const email = info.email || '';
+  const phone = info.phone || '';
+  const telPhone = String(phone).replace(/[^\d+]/g, '');
+  const cid = info.cid != null ? info.cid : info.id;
+  const related = info.relatedHtml !== undefined ? info.relatedHtml : null;
+  const back = info.backTicketId != null
+    ? `<button class="btn" onclick="viewTicket(${info.backTicketId})">← Back to ticket #${info.backTicketId}</button>` : '';
+  const html = `
+    <h3>${escapeHtml(name || 'Customer')}</h3>
+    <div>${escapeHtml(email||'')} ${phone? '· '+escapeHtml(phone):''}</div>
+    ${info.address ? `<div class="muted" style="margin-top:4px">${escapeHtml(info.address)}</div>` : ''}
+    <div class="row" style="margin:10px 0">
+      <a class="btn" href="tel:${escapeHtml(telPhone)}" ${telPhone ? '' : 'disabled style="pointer-events:none;opacity:.5"'}>📞 Call customer</a>
+      <a class="btn" href="sms:${escapeHtml(telPhone)}" ${telPhone ? '' : 'disabled style="pointer-events:none;opacity:.5"'}>💬 Text customer</a>
+      <a class="btn" href="mailto:${escapeHtml(email)}" ${email ? '' : 'disabled style="pointer-events:none;opacity:.5"'}>✉️ Email customer</a>
+    </div>
+    ${related !== null ? `<div style="margin:8px 0"><b>Related Tickets</b><br>${related}</div>` : ''}
+    ${info.appointmentsHtml !== undefined ? `<div style="margin:8px 0"><b>Appointments</b><br>${info.appointmentsHtml}</div>` : ''}
+    <div class="row">
+      ${cid != null ? `<button class="btn primary" onclick="editCustomer(${cid})">Edit</button>` : ''}
+      ${cid != null ? `<button class="btn" onclick="deleteCustomer(${cid})">Delete</button>` : ''}
+      ${cid != null ? `<button class="btn" onclick="logTimeForCustomer(${cid})">Log Time</button>` : ''}
+      ${cid != null ? `<button class="btn" onclick="startTimerForCustomer(${cid})">Start Timer</button>` : ''}
+      ${back}
+      <button class="btn" onclick="hideSheet()">Close</button>
+    </div>
+  `;
+  showSheet(html);
+}
+
+function logTimeForCustomer(cid) {
+  hideSheet();
+  const c = (data.clients || []).find(x=>x.id==cid);
+  showLogTime(c ? c.name : '', null, cid);
+}
+
+function ticketCustomerId(t) {
+  const c = customerForTicket(t);
+  return c ? c.id : null;
+}
+
+function showLogTime(prefillCustomer='', ticketId=null, clientId=null, prefill={}) {
+  updateTicketCustomerLinks();
+  const customers = (data.clients || []).filter(c => !isDeletedClient(c));
+  const tickets = (data.tickets || []).filter(t => !isDeletedTicket(t));
+  const activeTicketId = prefill.ticketId != null ? prefill.ticketId : ticketId;
+  let activeClientId = prefill.clientId != null ? prefill.clientId : clientId;
+  if (activeClientId == null && activeTicketId != null) {
+    const t = tickets.find(x => String(x.id) === String(activeTicketId));
+    if (t) activeClientId = ticketCustomerId(t);
+  }
+  if (activeClientId == null && prefillCustomer) {
+    const match = customers.find(c => (c.name||'').toLowerCase() === String(prefillCustomer).toLowerCase());
+    if (match) activeClientId = match.id;
+  }
+  const hours = prefill.hours != null ? prefill.hours : 0.5;
+  const desc = prefill.description || (activeTicketId != null ? 'Work on ticket #' + activeTicketId : '');
+  const date = prefill.date || today();
+  const custOpts = customers.map(c => `<option value="${c.id}" ${String(c.id) === String(activeClientId) ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('');
+  const ticketOpts = tickets.map(t => `<option value="${t.id}" ${String(t.id) === String(activeTicketId) ? 'selected' : ''}>#${t.id} ${escapeHtml(t.title || '')}${t.customer_name ? ' — ' + escapeHtml(t.customer_name) : ''}</option>`).join('');
+  const html = `
+    <h3>${prefill.editId != null ? 'Assign / Edit Time' : 'Log Time'}</h3>
+    ${prefill.editId != null ? `<input type="hidden" id="time-edit-id" value="${escapeHtml(prefill.editId)}">` : ''}
+    <label>Ticket (optional)</label>
+    <select id="time-ticket" onchange="onTimeTicketChange()">
+      <option value="">-- no ticket --</option>
+      ${ticketOpts}
+    </select>
+    <label>Customer</label>
+    <select id="time-client">
+      <option value="">-- customer --</option>
+      ${custOpts}
+    </select>
+    <input id="time-desc" placeholder="Description / work done" value="${escapeHtml(desc)}">
+    <div class="row">
+      <input id="time-hours" type="number" step="0.25" min="0" placeholder="Hours" value="${Number(hours).toFixed(2)}" style="flex:1">
+      <input id="time-date" type="date" value="${escapeHtml(date)}" style="flex:1">
+    </div>
+    <div class="row" style="margin-top:8px">
+      <button class="btn primary" onclick="saveTimeEntry()">Save Time</button>
+      <button class="btn" onclick="hideSheet()">Cancel</button>
+    </div>
+  `;
+  showSheet(html);
+}
+
+// Choosing a ticket fills in its customer and a default description.
+function onTimeTicketChange() {
+  const sel = document.getElementById('time-ticket');
+  if (!sel || !sel.value) return;
+  const t = (data.tickets || []).find(x => String(x.id) === String(sel.value));
+  if (!t) return;
+  const cid = ticketCustomerId(t);
+  const cSel = document.getElementById('time-client');
+  if (cSel && cid != null) cSel.value = String(cid);
+  const desc = document.getElementById('time-desc');
+  if (desc && !desc.value.trim()) desc.value = 'Work on ticket #' + t.id;
+}
+
+function saveTimeEntry() {
+  const tSel = document.getElementById('time-ticket');
+  const cSel = document.getElementById('time-client');
+  const ticketId = tSel && tSel.value ? Number(tSel.value) : null;
+  let cid = cSel && cSel.value ? Number(cSel.value) : null;
+  const ticket = ticketId != null ? (data.tickets || []).find(x => String(x.id) === String(ticketId)) : null;
+  if (!cid && ticket) cid = ticketCustomerId(ticket);
+  const desc = (document.getElementById('time-desc')||{}).value || '';
+  const hours = parseFloat((document.getElementById('time-hours')||{}).value) || 0;
+  const date = (document.getElementById('time-date')||{}).value || today();
+  if (!cid && ticketId == null) return alert('Choose a customer or ticket for this time.');
+  if (!(hours > 0)) return alert('Enter the hours worked.');
+  if (!data.time_entries) data.time_entries = [];
+  const editEl = document.getElementById('time-edit-id');
+  const editId = editEl ? editEl.value : '';
+  const entry = editId !== '' ? data.time_entries.find(x => String(x.id) === String(editId)) : null;
+  if (entry) {
+    entry.client_id = cid || null;
+    entry.ticket_id = ticketId;
+    entry.description = desc;
+    entry.hours = hours;
+    entry.date = date;
+  } else {
+    data.time_entries.unshift({ id: Date.now(), client_id: cid || null, description: desc, hours, date, ticket_id: ticketId, service: '' });
+  }
+  updateTicketCustomerLinks();
+  saveLocal();
+  hideSheet();
+  renderTime();
+}
+
+function editTimeEntry(id) {
+  const te = (data.time_entries || []).find(x => String(x.id) === String(id));
+  if (!te) return;
+  showLogTime('', te.ticket_id, te.client_id, {
+    ticketId: te.ticket_id,
+    clientId: te.client_id,
+    hours: te.hours,
+    description: te.description || te.service || '',
+    date: te.date,
+    editId: te.id
+  });
+}
+
+function deleteTimeEntry(id) {
+  if (!confirm('Delete this time entry?')) return;
+  data.time_entries = (data.time_entries || []).filter(x => String(x.id) !== String(id));
+  saveLocal();
+  renderTime();
+}
+
+// Keep time references in step with ticket renumbering.
+function updateTicketCustomerLinks() {
+  for (const te of (data.time_entries || [])) {
+    if (!te.client_id && te.ticket_id != null) {
+      const t = (data.tickets || []).find(x => String(x.id) === String(te.ticket_id));
+      const cid = t ? ticketCustomerId(t) : null;
+      if (cid != null) te.client_id = cid;
+    }
+  }
+}
+
+function renderTime() {
+  const list = document.getElementById('time-list');
+  if (!list) return;
+  const times = (data.time_entries || []).slice(0, 50);
+  list.innerHTML = times.map(t => {
+    const c = (data.clients||[]).find(x => x.id == t.client_id);
+    const tk = t.ticket_id != null ? (data.tickets||[]).find(x => String(x.id) === String(t.ticket_id)) : null;
+    const customerName = c ? c.name : (tk ? tk.customer_name : '');
+    return `<div class="card time-log">
+      <div><b>${Number(t.hours).toFixed(2)}h</b> <span class="muted">${escapeHtml(t.date||'')}</span></div>
+      <div>${escapeHtml(t.description || t.service || '')}</div>
+      <div class="muted">${customerName ? escapeHtml(customerName) : ''}${t.ticket_id != null ? ' · ticket #' + t.ticket_id + (tk && tk.title ? ' — ' + escapeHtml(tk.title) : '') : ''}</div>
+      <div class="row" style="margin-top:6px">
+        <button class="btn small" onclick="editTimeEntry('${escapeHtml(t.id)}')">${t.ticket_id == null ? 'Assign to ticket' : 'Edit / reassign'}</button>
+        <button class="btn small danger" onclick="deleteTimeEntry('${escapeHtml(t.id)}')">Delete</button>
+      </div>
+    </div>`;
+  }).join('') || '<div class="muted">No time logged locally.</div>';
+}
+
+let timerInterval = null;
+function startQuickTimer() {
+  startTimerFor(null);
+}
+function startTimerFor(ticketId) {
+  hideSheet();
+  if (currentTimer) stopTimer(true);
+  const t = ticketId ? (data.tickets||[]).find(x=>x.id==ticketId) : null;
+  currentTimer = { started: Date.now(), ticketId, desc: t ? 'Work on #' + ticketId : 'Field work' };
+  document.getElementById('timer-bar').style.display = 'block';
+  updateTimerUI();
+  if (timerInterval) clearInterval(timerInterval);
+  timerInterval = setInterval(updateTimerUI, 1000);
+  switchTab('time');
+}
+function startTimerForCustomer(cid) {
+  hideSheet();
+  if (currentTimer) stopTimer(true);
+  const c = (data.clients||[]).find(x=>x.id==cid);
+  currentTimer = { started: Date.now(), clientId: cid, desc: 'Work for ' + (c?c.name:'customer') };
+  document.getElementById('timer-bar').style.display = 'block';
+  updateTimerUI();
+  if (timerInterval) clearInterval(timerInterval);
+  timerInterval = setInterval(updateTimerUI, 1000);
+  switchTab('time');
+}
+function updateTimerUI() {
+  const bar = document.getElementById('timer-bar');
+  const info = document.getElementById('timer-info');
+  if (!currentTimer || !info) return;
+  const mins = Math.floor((Date.now() - currentTimer.started) / 60000);
+  const h = (mins / 60).toFixed(2);
+  info.innerHTML = `${h}h running — ${escapeHtml(currentTimer.desc)}`;
+  bar.style.display = 'block';
+}
+function saveTimerEntry(timer, hours) {
+  let cid = timer.clientId || null;
+  if (!cid && timer.ticketId != null) {
+    const t = (data.tickets || []).find(x => String(x.id) === String(timer.ticketId));
+    cid = t ? ticketCustomerId(t) : null;
+  }
+  if (!data.time_entries) data.time_entries = [];
+  data.time_entries.unshift({
+    id: Date.now(),
+    client_id: cid || null,
+    ticket_id: timer.ticketId != null ? timer.ticketId : null,
+    description: timer.desc,
+    hours: hours,
+    date: today(),
+    service: ''
+  });
+  updateTicketCustomerLinks();
+  saveLocal();
+}
+
+function stopTimer(silent) {
+  if (!currentTimer) return;
+  const elapsed = (Date.now() - currentTimer.started) / 3600000; // hours
+  const hours = Math.max(0.05, Math.round(elapsed * 4) / 4);
+  const timer = currentTimer;
+  currentTimer = null;
+  clearInterval(timerInterval);
+  timerInterval = null;
+  document.getElementById('timer-bar').style.display = 'none';
+  document.getElementById('timer-info').textContent = '';
+  if (silent) {
+    saveTimerEntry(timer, hours);
+    renderTime();
+    return;
+  }
+  // After stopping, let the user assign the time to a ticket/customer.
+  renderTime();
+  showLogTime('', timer.ticketId, timer.clientId, {
+    ticketId: timer.ticketId,
+    clientId: timer.clientId,
+    hours: hours,
+    description: timer.desc,
+    date: today()
+  });
+}
+function cancelTimer() {
+  currentTimer = null;
+  clearInterval(timerInterval);
+  document.getElementById('timer-bar').style.display = 'none';
+}
+
+function showSheet(html) {
+  const s = document.getElementById('sheet');
+  document.getElementById('sheet-content').innerHTML = html;
+  s.style.display = 'flex';
+}
+function hideSheet() {
+  const s = document.getElementById('sheet');
+  s.style.display = 'none';
+  document.getElementById('sheet-content').innerHTML = '';
+}
+
+async function openSyncDialog() {
+  const html = `
+    <h3>Sync</h3>
+    <p class="muted">Easiest: plug the phone into the computer and press <b>USB Sync</b> in FieldKit. Or use Syncthing/LAN/manual files below.</p>
+    <div class="syncbar">
+      <button class="btn primary" onclick="usbImport(true)">Pull from FieldKit (USB)</button>
+      <button class="btn" onclick="usbExport(true)">Push my notes (USB)</button>
+    </div>
+    <div class="syncbar">
+      <button class="btn" onclick="importFromFile()">Import JSON file</button>
+      <button class="btn" onclick="exportForDesktop()">Export my notes to Downloads</button>
+    </div>
+    <div style="margin:10px 0">
+      <div class="muted">LAN direct (same Wi-Fi):</div>
+      <div class="row">
+        <input id="lan-url" placeholder="http://192.168.1.5:12345/fieldnotes.json" style="flex:1">
+        <button class="btn" onclick="importFromLAN()">Connect</button>
+      </div>
+    </div>
+    <div>
+      <button class="btn" onclick="hideSheet()">Close</button>
+      <span class="muted" style="font-size:11px">On the phone, "Export my notes to Downloads" saves the JSON in your Downloads folder.</span>
+    </div>
+  `;
+  showSheet(html);
+}
+
+function importFromFile() {
+  const inp = document.createElement('input');
+  inp.type = 'file'; inp.accept = '.json,application/json,.syco';
+  inp.onchange = async () => {
+    const file = inp.files[0];
+    if (!file) return;
+    const txt = await file.text();
+    let imported;
+    try {
+      imported = JSON.parse(txt);
+    } catch(e) {
+      alert('Bad file');
+      return;
+    }
+    if (imported && imported.payload && imported.header) {
+      // full .syco vault - ask password and decrypt
+      const pass = prompt('Enter vault password to decrypt .syco (only tickets/clients/time will be loaded)');
+      if (!pass) return;
+      try {
+        const plain = await decryptSyco(imported, pass);
+        const d = plain || {};
+        data = {
+          clients: d.clients || [],
+          tickets: (d.tickets || []).filter(t => !['closed','archived','done'].includes((t.status||'').toLowerCase())),
+          appointments: d.appointments || [],
+          time_entries: d.time_entries || [],
+          meta: d.meta || {}
+        };
+        saveLocal();
+        hideSheet();
+        alert('Loaded from vault: ' + data.tickets.length + ' active tickets.');
+        switchTab('tickets'); renderTickets();
+      } catch (err) {
+        alert('Decrypt failed: ' + (err.message || err));
+      }
+      return;
+    }
+    if (imported && (imported.tickets || imported.clients)) {
+      mergeIncoming(imported);
+      saveLocal();
+      hideSheet();
+      const visibleCustomers = (data.clients || []).filter(c => !isDeletedClient(c)).length;
+      alert('Imported ' + (data.tickets.length) + ' tickets, ' + visibleCustomers + ' customers.');
+      switchTab('tickets');
+      renderTickets();
+      renderCustomers();
+      renderSchedule();
+    } else {
+      alert('No recognizable tickets/customers data');
+    }
+  };
+  inp.click();
+}
+
+// Minimal SyCo vault decrypt (from FieldKit syco-crypto.js)
+async function decryptSyco(vault, password) {
+  const C = { MAGIC: 'SYCO', ITERATIONS: 600000, CIPHER: 'AES-GCM' };
+  const enc = new TextEncoder();
+  const dec = new TextDecoder();
+  function b64ToBytes(b64) {
+    const bin = atob(b64);
+    const u = new Uint8Array(bin.length);
+    for (let i=0; i<bin.length; i++) u[i] = bin.charCodeAt(i);
+    return u;
+  }
+  async function deriveKey(pw, salt, iter) {
+    const base = await crypto.subtle.importKey('raw', enc.encode(pw), 'PBKDF2', false, ['deriveBits']);
+    const bits = await crypto.subtle.deriveBits({ name:'PBKDF2', salt, iterations: iter || C.ITERATIONS, hash:'SHA-256' }, base, 256);
+    return crypto.subtle.importKey('raw', bits, {name:'AES-GCM'}, false, ['decrypt']);
+  }
+  if (!vault || !vault.payload) throw new Error('Not a vault');
+  if (vault.magic && vault.magic !== C.MAGIC) throw new Error('Bad magic');
+  const h = vault.header || {};
+  const key = await deriveKey(password, b64ToBytes(h.salt), h.iterations);
+  let plain;
+  try {
+    plain = await crypto.subtle.decrypt({name:'AES-GCM', iv: b64ToBytes(h.iv)}, key, b64ToBytes(vault.payload));
+  } catch(e) {
+    const er = new Error('Wrong password or corrupt'); er.code='BAD_PASSWORD'; throw er;
+  }
+  return JSON.parse(dec.decode(new Uint8Array(plain)));
+}
+
+function buildExport() {
+  // export new/updated tickets (high id or with phone notes), full data for new ones
+  const isLocal = (id) => (id || 0) > 100000000;
+  const isLocalTime = (id) => (id || 0) > 1e12;
+  const clientName = (id) => {
+    const c = (data.clients || []).find(x => x.id == id);
+    return c ? c.name : '';
+  };
+  return {
+    meta: { exportedAt: nowISO(), source: 'fieldnotes' },
+    // Export every client, including delete tombstones, so phone-created
+    // customers are never skipped and edits/deletes can be applied by FieldKit.
+    clients: data.clients || [],
+    tickets: (data.tickets || [])
+      .filter(t => isDeletedTicket(t) || t.created_on_phone || isLocal(t.id) || isLocal(t.fieldnotes_id) || (t.threads || []).some(th => (th.author||'').toLowerCase().includes('phone') || (th.author||'').toLowerCase().includes('me')))
+      .map(t => ({
+        id: t.id,
+        fieldnotes_id: t.fieldnotes_id || (isLocal(t.id) ? t.id : undefined),
+        fieldnotes_ids: ticketAliases(t),
+        created_on_phone: !!(t.created_on_phone || isLocal(t.id) || isLocal(t.fieldnotes_id)),
+        deleted: !!t.deleted,
+        pending_delete: !!t.pending_delete,
+        deleted_at: t.deleted_at || '',
+        title: t.title,
+        customer_name: t.customer_name,
+        customer_email: t.customer_email,
+        customer_phone: t.customer_phone,
+        description: t.description,
+        status: t.status || 'open',
+        priority: t.priority || 'normal',
+        threads: (t.threads || []).filter(th => (th.author||'').toLowerCase().includes('phone') || (th.author||'').toLowerCase().includes('me') || isLocal(t.id) || t.created_on_phone)
+      })),
+    time_entries: (data.time_entries || [])
+      .filter(t => isLocalTime(t.id))
+      .map(t => Object.assign({}, t, { client_name: t.client_name || clientName(t.client_id) }))
+  };
+}
+
+function downloadsPlugin() {
+  return (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Downloads) || null;
+}
+
+function exportFilename() {
+  const d = new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  return 'fieldnotes-notes-' + d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + '.json';
+}
+
+async function exportForDesktop() {
+  const exportData = buildExport();
+  const filename = exportFilename();
+  const json = JSON.stringify(exportData, null, 2);
+
+  // On the phone, write straight into the public Downloads folder so the
+  // file is easy to find with a file manager or over USB.
+  const Dl = downloadsPlugin();
+  if (Dl) {
+    try {
+      const res = await Dl.save({ filename, data: json, mimeType: 'application/json' });
+      hideSheet();
+      alert('Saved to Downloads: ' + filename + '\n\n' + (res && res.uri ? res.uri : ''));
+      return;
+    } catch (e) {
+      hideSheet();
+      alert('Could not save to Downloads: ' + (e.message || e));
+      return;
+    }
+  }
+
+  // Browser preview / desktop: normal download (also lands in Downloads).
+  const blob = new Blob([json], {type:'application/json'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+  hideSheet();
+  alert('Download started: ' + filename + '\n\nImport this file from FieldKit.');
+}
+
+async function importFromLAN() {
+  const url = document.getElementById('lan-url').value.trim();
+  if (!url) return alert('Enter the URL shown in FieldKit LAN server');
+  try {
+    const res = await fetch(url, {cache:'no-store'});
+    const json = await res.json();
+    if (json && (json.tickets || json.clients)) {
+      mergeIncoming(json);
+      saveLocal();
+      hideSheet();
+      alert('Synced from desktop via LAN.');
+      switchTab('tickets');
+    } else alert('Unexpected response');
+  } catch (e) {
+    alert('Fetch failed: ' + e.message + '\nCheck IP/port/firewall.');
+  }
+}
+
+function init() {
+  loadLocal();
+  // seed demo data only in a browser preview (never on the phone)
+  if (!fsPlugin() && (!data.clients || !data.clients.length)) {
+    data.clients = [
+      {id:1, name:'Acme Corp', email:'it@acme.example', phone:'555-0100', address:''},
+      {id:2, name:'Jane Homeowner', email:'jane@example.com', phone:'555-0199', address:''}
+    ];
+    data.tickets = [
+      {id:42, title:'Printer not working', customer_name:'Acme Corp', description:'Error 0xC000', status:'in_progress', customer_email:'it@acme.example', threads:[{author:'Tech', message:'Ticket created', created_at: nowISO()}] },
+    ];
+    data.time_entries = [];
+    saveLocal();
+  }
+  // initial render
+  document.getElementById('tickets').classList.add('active');
+  renderTickets();
+
+  // USB cable sync (native only): auto-pull on open/resume + write notes for desktop
+  initUsbSync();
+  if (fsPlugin()) scheduleUsbExport();
+
+  // allow pull to refresh hint
+  console.log('%c[FieldNotes] Ready. Use Sync to bring in your FieldKit data.', 'color:#64748b');
+  // PWA install prompt stub
+  window.addEventListener('beforeinstallprompt', (e) => {
+    // could show custom install
+  });
+}
+
+init();
+</script>
+</body>
+</html>

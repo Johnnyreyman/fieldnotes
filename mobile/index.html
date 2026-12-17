@@ -1,0 +1,569 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#0f172a">
+  <link rel="manifest" href="manifest.json">
+  <title>FieldNotes</title>
+  <style>
+    :root { --bg:#0f172a; --panel:#1e2937; --accent:#22c55e; --text:#e2e8f0; --muted:#64748b; }
+    * { box-sizing: border-box; }
+    body { margin:0; font-family: system-ui, -apple-system, sans-serif; background:var(--bg); color:var(--text); }
+    .header { background:#0b1220; padding:12px 16px; display:flex; align-items:center; justify-content:space-between; position:sticky; top:0; z-index:10; border-bottom:1px solid #334155; }
+    .brand { font-weight:700; font-size:18px; }
+    .brand span { color:var(--accent); }
+    .nav { display:flex; background:#0b1220; border-top:1px solid #334155; position:fixed; bottom:0; left:0; right:0; }
+    .nav button { flex:1; padding:10px; background:none; border:0; color:var(--text); font-size:13px; }
+    .nav button.active { color:var(--accent); font-weight:600; border-top:2px solid var(--accent); }
+    .content { padding:12px; padding-bottom:70px; max-width:720px; margin:0 auto; }
+    .section { display:none; }
+    .section.active { display:block; }
+    .card { background:var(--panel); border:1px solid #334155; border-radius:8px; padding:10px; margin:8px 0; }
+    .btn { background:#334155; color:#fff; border:0; padding:8px 12px; border-radius:6px; font-size:13px; cursor:pointer; }
+    .btn.primary { background:var(--accent); color:#0f172a; font-weight:600; }
+    .btn.small { padding:4px 8px; font-size:12px; }
+    .muted { color:var(--muted); font-size:12px; }
+    input, textarea, select { width:100%; padding:8px; background:#0f172a; border:1px solid #334155; color:#fff; border-radius:6px; font-size:14px; margin:4px 0; }
+    .row { display:flex; gap:8px; flex-wrap:wrap; }
+    .ticket { border-left:4px solid var(--accent); }
+    .pill { font-size:11px; padding:1px 6px; border-radius:3px; background:#334155; }
+    .list { margin:8px 0; }
+    .item { padding:8px 0; border-bottom:1px solid #334155; }
+    h1 { font-size:18px; margin:8px 0; }
+    .syncbar { display:flex; gap:6px; margin:8px 0; }
+    .note { font-size:13px; background:#0f172a; padding:6px; border-radius:4px; margin:4px 0; }
+    .time-log { font-size:13px; }
+    .fab { position:fixed; bottom:70px; right:16px; background:var(--accent); color:#0f172a; border:0; width:48px; height:48px; border-radius:999px; font-size:24px; line-height:48px; text-align:center; box-shadow:0 2px 8px rgba(0,0,0,.3); }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div class="brand">Field<span>Notes</span></div>
+    <div>
+      <button class="btn small" onclick="openSyncDialog()">Sync</button>
+    </div>
+  </div>
+
+  <div class="content">
+    <!-- TICKETS -->
+    <div id="tickets" class="section active">
+      <h1>Tickets</h1>
+      <div class="row">
+        <input id="ticket-search" placeholder="Search tickets..." oninput="filterTickets()">
+      </div>
+      <div id="tickets-list" class="list"></div>
+    </div>
+
+    <!-- CUSTOMERS -->
+    <div id="customers" class="section">
+      <h1>Customers</h1>
+      <div class="row">
+        <button class="btn primary" onclick="showAddCustomer()">+ Add Customer</button>
+      </div>
+      <div id="customers-list" class="list"></div>
+    </div>
+
+    <!-- TIME -->
+    <div id="time" class="section">
+      <h1>Time Tracking</h1>
+      <div id="timer-bar" class="card" style="display:none">
+        <div id="timer-info" class="muted"></div>
+        <div class="row" style="margin-top:6px">
+          <button class="btn" onclick="stopTimer()">Stop &amp; Log</button>
+          <button class="btn" onclick="cancelTimer()">Cancel</button>
+        </div>
+      </div>
+      <div class="row" style="margin:8px 0">
+        <button class="btn primary" onclick="showLogTime()">+ Log Time</button>
+        <button class="btn" onclick="startQuickTimer()">Start Timer</button>
+      </div>
+      <div id="time-list" class="list"></div>
+    </div>
+  </div>
+
+  <div class="nav">
+    <button onclick="switchTab('tickets')" id="nav-tickets" class="active">Tickets</button>
+    <button onclick="switchTab('customers')" id="nav-customers">Customers</button>
+    <button onclick="switchTab('time')" id="nav-time">Time</button>
+  </div>
+
+  <!-- modals / sheets -->
+  <div id="sheet" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,.7); z-index:50; align-items:flex-end; justify-content:center;" onclick="if(event.target.id==='sheet') hideSheet()">
+    <div onclick="event.stopImmediatePropagation()" style="background:var(--panel); width:100%; max-width:720px; border-radius:12px 12px 0 0; padding:16px; max-height:85vh; overflow:auto;">
+      <div id="sheet-content"></div>
+      <div style="height:12px"></div>
+    </div>
+  </div>
+
+<script>
+// Simple local data store
+let data = { clients: [], tickets: [], time_entries: [], meta: {} };
+let currentTimer = null;
+
+function saveLocal() {
+  try { localStorage.setItem('fieldnotes:data', JSON.stringify(data)); } catch(e){}
+}
+function loadLocal() {
+  try {
+    const raw = localStorage.getItem('fieldnotes:data');
+    if (raw) data = JSON.parse(raw);
+  } catch(e){}
+}
+function nowISO() { return new Date().toISOString(); }
+function today() { return new Date().toISOString().slice(0,10); }
+
+function escapeHtml(s) {
+  return String(s||'').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+function switchTab(tab) {
+  document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+  document.querySelectorAll('.nav button').forEach(b => b.classList.remove('active'));
+  const sec = document.getElementById(tab);
+  if (sec) sec.classList.add('active');
+  const nav = document.getElementById('nav-'+tab);
+  if (nav) nav.classList.add('active');
+  if (tab === 'tickets') renderTickets();
+  if (tab === 'customers') renderCustomers();
+  if (tab === 'time') renderTime();
+}
+
+function filterTickets() {
+  renderTickets();
+}
+
+function renderTickets() {
+  const list = document.getElementById('tickets-list');
+  if (!list) return;
+  const q = (document.getElementById('ticket-search') || {value:''}).value.toLowerCase();
+  let tks = (data.tickets || []).slice();
+  if (q) tks = tks.filter(t => (t.title||'').toLowerCase().includes(q) || (t.customer_name||'').toLowerCase().includes(q));
+  list.innerHTML = tks.map(t => `
+    <div class="card ticket" onclick="viewTicket(${t.id})">
+      <div style="display:flex;justify-content:space-between">
+        <div><b>#${t.id}</b> ${escapeHtml(t.title)}</div>
+        <span class="pill">${escapeHtml(t.status||'open')}</span>
+      </div>
+      <div class="muted">${escapeHtml(t.customer_name || '—')} ${t.assigned_to ? '· assigned' : ''}</div>
+      <div style="margin-top:4px;font-size:12px;opacity:.85">${escapeHtml((t.description||'').slice(0,120))}</div>
+    </div>
+  `).join('') || '<div class="muted">No tickets synced yet. Use Sync &rarr; Import.</div>';
+}
+
+function viewTicket(id) {
+  const t = (data.tickets || []).find(x => x.id == id);
+  if (!t) return alert('Ticket not found');
+  const threads = (t.threads || []).map(th => `<div class="note"><b>${escapeHtml(th.author||'Note')}</b> <span class="muted">${escapeHtml(th.created_at||'')}</span><br>${escapeHtml(th.message||'')}</div>`).join('');
+  const html = `
+    <h3>#${t.id} ${escapeHtml(t.title)}</h3>
+    <div class="muted">${escapeHtml(t.customer_name)} ${t.customer_phone ? '· ' + escapeHtml(t.customer_phone) : ''}</div>
+    <div style="margin:8px 0">${escapeHtml(t.description||'')}</div>
+    <div style="margin:8px 0"><b>Notes</b><br>${threads || '<span class="muted">No notes yet</span>'}</div>
+    <div class="row">
+      <input id="new-note" placeholder="Add note / update...">
+      <button class="btn" onclick="addNoteToTicket(${id})">Add Note</button>
+    </div>
+    <div style="margin-top:12px">
+      <button class="btn primary" onclick="logTimeForTicket(${id})">Log Time for this Ticket</button>
+      <button class="btn" onclick="startTimerFor(${id})">Start Timer</button>
+    </div>
+    <div style="margin-top:12px"><button class="btn" onclick="hideSheet()">Close</button></div>
+  `;
+  showSheet(html);
+}
+
+function addNoteToTicket(tid) {
+  const inp = document.getElementById('new-note');
+  const msg = inp && inp.value.trim();
+  if (!msg) return;
+  const t = (data.tickets || []).find(x => x.id == tid);
+  if (!t) return;
+  if (!t.threads) t.threads = [];
+  t.threads.push({ author: 'Me (phone)', message: msg, created_at: nowISO(), is_internal: 0 });
+  saveLocal();
+  hideSheet();
+  renderTickets();
+  // re-open
+  setTimeout(() => viewTicket(tid), 50);
+}
+
+function logTimeForTicket(tid) {
+  hideSheet();
+  const t = (data.tickets || []).find(x => x.id == tid);
+  const cname = t ? t.customer_name : '';
+  showLogTime(cname, tid);
+}
+
+function showAddCustomer() {
+  const html = `
+    <h3>New Customer</h3>
+    <input id="c-name" placeholder="Name">
+    <input id="c-email" placeholder="Email">
+    <input id="c-phone" placeholder="Phone">
+    <div class="row" style="margin-top:8px">
+      <button class="btn primary" onclick="createCustomer()">Save</button>
+      <button class="btn" onclick="hideSheet()">Cancel</button>
+    </div>
+  `;
+  showSheet(html);
+}
+
+function createCustomer() {
+  const name = document.getElementById('c-name').value.trim();
+  if (!name) return;
+  const email = document.getElementById('c-email').value.trim();
+  const phone = document.getElementById('c-phone').value.trim();
+  const id = (data.clients && data.clients.length ? Math.max(...data.clients.map(c=>c.id||0)) : 0) + 1 + Date.now()%10000;
+  if (!data.clients) data.clients = [];
+  data.clients.push({ id, name, email, phone, address: '' });
+  saveLocal();
+  hideSheet();
+  renderCustomers();
+}
+
+function renderCustomers() {
+  const list = document.getElementById('customers-list');
+  if (!list) return;
+  const cs = (data.clients || []).slice().sort((a,b)=> (a.name||'').localeCompare(b.name||''));
+  list.innerHTML = cs.map(c => `
+    <div class="card item" onclick="viewCustomer(${c.id})">
+      <b>${escapeHtml(c.name)}</b><br>
+      <span class="muted">${escapeHtml(c.email||'')} ${c.phone ? '· ' + escapeHtml(c.phone) : ''}</span>
+    </div>
+  `).join('') || '<div class="muted">No customers. Add or import from sync.</div>';
+}
+
+function viewCustomer(cid) {
+  const c = (data.clients || []).find(x => x.id == cid);
+  if (!c) return;
+  const related = (data.tickets || []).filter(t => (t.customer_name||'').toLowerCase() === (c.name||'').toLowerCase());
+  const relHtml = related.map(t => `<div onclick="viewTicket(${t.id});" style="cursor:pointer">• #${t.id} ${escapeHtml(t.title)}</div>`).join('');
+  const html = `
+    <h3>${escapeHtml(c.name)}</h3>
+    <div>${escapeHtml(c.email||'')} ${c.phone? '· '+escapeHtml(c.phone):''}</div>
+    <div style="margin:8px 0"><b>Related Tickets</b><br>${relHtml || '<span class="muted">none</span>'}</div>
+    <div class="row">
+      <button class="btn primary" onclick="logTimeForCustomer(${cid})">Log Time</button>
+      <button class="btn" onclick="startTimerForCustomer(${cid})">Start Timer</button>
+      <button class="btn" onclick="hideSheet()">Close</button>
+    </div>
+  `;
+  showSheet(html);
+}
+
+function logTimeForCustomer(cid) {
+  hideSheet();
+  const c = (data.clients || []).find(x=>x.id==cid);
+  showLogTime(c ? c.name : '', null, cid);
+}
+
+function showLogTime(prefillCustomer='', ticketId=null, clientId=null) {
+  const custOpts = (data.clients||[]).map(c => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('');
+  const html = `
+    <h3>Log Time</h3>
+    <select id="time-client">${prefillCustomer ? '' : '<option value="">-- customer --</option>' + custOpts}</select>
+    <input id="time-desc" placeholder="Description / work done" value="${ticketId ? 'Work on ticket #' + ticketId : ''}">
+    <div class="row">
+      <input id="time-hours" type="number" step="0.25" placeholder="Hours" value="0.5" style="flex:1">
+      <input id="time-rate" type="number" step="5" placeholder="Rate $/hr (opt)" style="flex:1">
+    </div>
+    <input id="time-date" type="date" value="${today()}">
+    <div class="row" style="margin-top:8px">
+      <button class="btn primary" onclick="saveTimeEntry(${ticketId||'null'}, ${clientId||'null'})">Save Time</button>
+      <button class="btn" onclick="hideSheet()">Cancel</button>
+    </div>
+  `;
+  showSheet(html);
+  setTimeout(() => {
+    const sel = document.getElementById('time-client');
+    if (sel && prefillCustomer) {
+      // try select by name match
+      for (let i=0; i<sel.options.length; i++) {
+        if (sel.options[i].text.toLowerCase() === prefillCustomer.toLowerCase()) { sel.value = sel.options[i].value; break; }
+      }
+    }
+  }, 10);
+}
+
+function saveTimeEntry(ticketId, clientId) {
+  const sel = document.getElementById('time-client');
+  let cid = clientId || (sel ? parseInt(sel.value) : null);
+  const desc = (document.getElementById('time-desc')||{}).value || '';
+  const hours = parseFloat((document.getElementById('time-hours')||{}).value) || 0;
+  const rate = parseFloat((document.getElementById('time-rate')||{}).value) || 0;
+  const date = (document.getElementById('time-date')||{}).value || today();
+  if (!cid) {
+    // fallback: find by name if prefilled somehow
+    const cname = document.getElementById('time-client') ? '' : '';
+  }
+  if (!data.time_entries) data.time_entries = [];
+  const id = Date.now();
+  data.time_entries.unshift({ id, client_id: cid, description: desc, hours, rate, date, ticket_id: ticketId, service: '' });
+  saveLocal();
+  hideSheet();
+  renderTime();
+}
+
+function renderTime() {
+  const list = document.getElementById('time-list');
+  if (!list) return;
+  const times = (data.time_entries || []).slice(0, 50);
+  list.innerHTML = times.map(t => {
+    const c = (data.clients||[]).find(x => x.id == t.client_id);
+    return `<div class="card time-log">
+      <div><b>${Number(t.hours).toFixed(2)}h</b> ${t.rate ? ' @ $'+t.rate : ''} <span class="muted">${escapeHtml(t.date||'')}</span></div>
+      <div>${escapeHtml(t.description || t.service || '')}</div>
+      <div class="muted">${c ? escapeHtml(c.name) : ''} ${t.ticket_id ? '· ticket #'+t.ticket_id : ''}</div>
+    </div>`;
+  }).join('') || '<div class="muted">No time logged locally.</div>';
+}
+
+let timerInterval = null;
+function startQuickTimer() {
+  startTimerFor(null);
+}
+function startTimerFor(ticketId) {
+  hideSheet();
+  if (currentTimer) stopTimer(true);
+  const t = ticketId ? (data.tickets||[]).find(x=>x.id==ticketId) : null;
+  currentTimer = { started: Date.now(), ticketId, desc: t ? 'Work on #' + ticketId : 'Field work' };
+  document.getElementById('timer-bar').style.display = 'block';
+  updateTimerUI();
+  if (timerInterval) clearInterval(timerInterval);
+  timerInterval = setInterval(updateTimerUI, 1000);
+  switchTab('time');
+}
+function startTimerForCustomer(cid) {
+  hideSheet();
+  if (currentTimer) stopTimer(true);
+  const c = (data.clients||[]).find(x=>x.id==cid);
+  currentTimer = { started: Date.now(), clientId: cid, desc: 'Work for ' + (c?c.name:'customer') };
+  document.getElementById('timer-bar').style.display = 'block';
+  updateTimerUI();
+  timerInterval = setInterval(updateTimerUI, 1000);
+  switchTab('time');
+}
+function updateTimerUI() {
+  const bar = document.getElementById('timer-bar');
+  const info = document.getElementById('timer-info');
+  if (!currentTimer || !info) return;
+  const mins = Math.floor((Date.now() - currentTimer.started) / 60000);
+  const h = (mins / 60).toFixed(2);
+  info.innerHTML = `${h}h running — ${escapeHtml(currentTimer.desc)}`;
+  bar.style.display = 'block';
+}
+function stopTimer(silent) {
+  if (!currentTimer) return;
+  const elapsed = (Date.now() - currentTimer.started) / 3600000; // hours
+  const hours = Math.max(0.05, Math.round(elapsed * 4) / 4);
+  if (!data.time_entries) data.time_entries = [];
+  data.time_entries.unshift({
+    id: Date.now(),
+    client_id: currentTimer.clientId || null,
+    ticket_id: currentTimer.ticketId || null,
+    description: currentTimer.desc,
+    hours: hours,
+    rate: 0,
+    date: today(),
+    service: ''
+  });
+  saveLocal();
+  const was = currentTimer;
+  currentTimer = null;
+  clearInterval(timerInterval);
+  document.getElementById('timer-bar').style.display = 'none';
+  renderTime();
+  if (!silent) alert('Logged ' + hours.toFixed(2) + 'h');
+}
+function cancelTimer() {
+  currentTimer = null;
+  clearInterval(timerInterval);
+  document.getElementById('timer-bar').style.display = 'none';
+}
+
+function showSheet(html) {
+  const s = document.getElementById('sheet');
+  document.getElementById('sheet-content').innerHTML = html;
+  s.style.display = 'flex';
+}
+function hideSheet() {
+  const s = document.getElementById('sheet');
+  s.style.display = 'none';
+  document.getElementById('sheet-content').innerHTML = '';
+}
+
+async function openSyncDialog() {
+  const html = `
+    <h3>Sync</h3>
+    <p class="muted">Use with Syncthing (recommended), or LAN, or manual file copy. Import replaces local data — export your changes first if needed.</p>
+    <div class="syncbar">
+      <button class="btn primary" onclick="importFromFile()">Import JSON file</button>
+      <button class="btn" onclick="exportForDesktop()">Export my notes</button>
+    </div>
+    <div style="margin:10px 0">
+      <div class="muted">LAN direct (same Wi-Fi):</div>
+      <div class="row">
+        <input id="lan-url" placeholder="http://192.168.1.5:12345/fieldnotes.json" style="flex:1">
+        <button class="btn" onclick="importFromLAN()">Connect</button>
+      </div>
+    </div>
+    <div>
+      <button class="btn" onclick="hideSheet()">Close</button>
+      <span class="muted" style="font-size:11px">Place exported files in your Syncthing "FieldNotes" folder.</span>
+    </div>
+  `;
+  showSheet(html);
+}
+
+function importFromFile() {
+  const inp = document.createElement('input');
+  inp.type = 'file'; inp.accept = '.json,application/json,.syco';
+  inp.onchange = async () => {
+    const file = inp.files[0];
+    if (!file) return;
+    const txt = await file.text();
+    let imported;
+    try {
+      imported = JSON.parse(txt);
+    } catch(e) {
+      alert('Bad file');
+      return;
+    }
+    if (imported && imported.payload && imported.header) {
+      // full .syco vault - ask password and decrypt
+      const pass = prompt('Enter vault password to decrypt .syco (only tickets/clients/time will be loaded)');
+      if (!pass) return;
+      try {
+        const plain = await decryptSyco(imported, pass);
+        const d = plain || {};
+        data = {
+          clients: d.clients || [],
+          tickets: (d.tickets || []).filter(t => !['closed','archived','done'].includes((t.status||'').toLowerCase())),
+          time_entries: d.time_entries || [],
+          meta: d.meta || {}
+        };
+        saveLocal();
+        hideSheet();
+        alert('Loaded from vault: ' + data.tickets.length + ' active tickets.');
+        switchTab('tickets'); renderTickets();
+      } catch (err) {
+        alert('Decrypt failed: ' + (err.message || err));
+      }
+      return;
+    }
+    if (imported && (imported.tickets || imported.clients)) {
+      data = {
+        clients: imported.clients || [],
+        tickets: imported.tickets || [],
+        time_entries: imported.time_entries || [],
+        meta: imported.meta || {}
+      };
+      saveLocal();
+      hideSheet();
+      alert('Imported ' + (data.tickets.length) + ' tickets, ' + data.clients.length + ' customers.');
+      switchTab('tickets');
+      renderTickets();
+    } else {
+      alert('No recognizable tickets/customers data');
+    }
+  };
+  inp.click();
+}
+
+// Minimal SyCo vault decrypt (from FieldKit syco-crypto.js)
+async function decryptSyco(vault, password) {
+  const C = { MAGIC: 'SYCO', ITERATIONS: 600000, CIPHER: 'AES-GCM' };
+  const enc = new TextEncoder();
+  const dec = new TextDecoder();
+  function b64ToBytes(b64) {
+    const bin = atob(b64);
+    const u = new Uint8Array(bin.length);
+    for (let i=0; i<bin.length; i++) u[i] = bin.charCodeAt(i);
+    return u;
+  }
+  async function deriveKey(pw, salt, iter) {
+    const base = await crypto.subtle.importKey('raw', enc.encode(pw), 'PBKDF2', false, ['deriveBits']);
+    const bits = await crypto.subtle.deriveBits({ name:'PBKDF2', salt, iterations: iter || C.ITERATIONS, hash:'SHA-256' }, base, 256);
+    return crypto.subtle.importKey('raw', bits, {name:'AES-GCM'}, false, ['decrypt']);
+  }
+  if (!vault || !vault.payload) throw new Error('Not a vault');
+  if (vault.magic && vault.magic !== C.MAGIC) throw new Error('Bad magic');
+  const h = vault.header || {};
+  const key = await deriveKey(password, b64ToBytes(h.salt), h.iterations);
+  let plain;
+  try {
+    plain = await crypto.subtle.decrypt({name:'AES-GCM', iv: b64ToBytes(h.iv)}, key, b64ToBytes(vault.payload));
+  } catch(e) {
+    const er = new Error('Wrong password or corrupt'); er.code='BAD_PASSWORD'; throw er;
+  }
+  return JSON.parse(dec.decode(new Uint8Array(plain)));
+}
+
+function exportForDesktop() {
+  // export only the locally added time + new threads
+  const exportData = {
+    meta: { exportedAt: nowISO(), source: 'fieldnotes' },
+    clients: (data.clients || []).filter(c => (c.id||0) > 100000), // rough: high ids likely phone created
+    tickets: (data.tickets || []).map(t => ({
+      id: t.id,
+      threads: (t.threads || []).filter(th => (th.author||'').toLowerCase().includes('phone') || (th.author||'').toLowerCase().includes('me'))
+    })).filter(t => t.threads && t.threads.length),
+    time_entries: (data.time_entries || [])
+  };
+  const blob = new Blob([JSON.stringify(exportData, null, 2)], {type:'application/json'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'fieldnotes-notes.json';
+  a.click();
+  hideSheet();
+  alert('Download started. Put the file in your sync folder and import from FieldKit.');
+}
+
+async function importFromLAN() {
+  const url = document.getElementById('lan-url').value.trim();
+  if (!url) return alert('Enter the URL shown in FieldKit LAN server');
+  try {
+    const res = await fetch(url, {cache:'no-store'});
+    const json = await res.json();
+    if (json && (json.tickets || json.clients)) {
+      data = { clients: json.clients||[], tickets: json.tickets||[], time_entries: json.time_entries||[], meta: json.meta||{} };
+      saveLocal();
+      hideSheet();
+      alert('Synced from desktop via LAN.');
+      switchTab('tickets');
+    } else alert('Unexpected response');
+  } catch (e) {
+    alert('Fetch failed: ' + e.message + '\nCheck IP/port/firewall.');
+  }
+}
+
+function init() {
+  loadLocal();
+  // seed a couple demo if empty first run
+  if (!data.clients || !data.clients.length) {
+    data.clients = [
+      {id:1, name:'Acme Corp', email:'it@acme.example', phone:'555-0100', address:''},
+      {id:2, name:'Jane Homeowner', email:'jane@example.com', phone:'555-0199', address:''}
+    ];
+    data.tickets = [
+      {id:42, title:'Printer not working', customer_name:'Acme Corp', description:'Error 0xC000', status:'in_progress', customer_email:'it@acme.example', threads:[{author:'Tech', message:'Ticket created', created_at: nowISO()}] },
+    ];
+    data.time_entries = [];
+    saveLocal();
+  }
+  // initial render
+  document.getElementById('tickets').classList.add('active');
+  renderTickets();
+  // allow pull to refresh hint
+  console.log('%c[FieldNotes] Ready. Use Sync to bring in your FieldKit data.', 'color:#64748b');
+  // PWA install prompt stub
+  window.addEventListener('beforeinstallprompt', (e) => {
+    // could show custom install
+  });
+}
+
+init();
+</script>
+</body>
+</html>

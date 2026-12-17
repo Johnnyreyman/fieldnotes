@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">FieldNotes</string>
+    <string name="title_activity_main">FieldNotes</string>
+    <string name="package_name">com.fieldkit.fieldnotes</string>
+    <string name="custom_url_scheme">com.fieldkit.fieldnotes</string>
+</resources>
